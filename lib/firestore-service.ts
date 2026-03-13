@@ -11,9 +11,11 @@ import {
   orderBy,
   limit,
   setDoc,
+  onSnapshot,
 } from "firebase/firestore"
-import { createUserWithEmailAndPassword } from "firebase/auth"
-import { firebaseDb, firebaseAuth } from "./firebase"
+import { createUserWithEmailAndPassword, getAuth, signOut } from "firebase/auth"
+import { initializeApp, getApps, deleteApp, type FirebaseApp } from "firebase/app"
+import { firebaseDb, firebaseAuth, firebaseConfig } from "./firebase"
 import type { Customer, CustomerFormData, ActivityLog, Notification, AppUser, CardType, PrivilegeItem } from "./types"
 import {
   privilegeTemplates,
@@ -35,7 +37,8 @@ const getNextCardSequence = async (cardType: CardType): Promise<number> => {
   const sequenceDoc = await getDoc(sequenceRef)
 
   if (sequenceDoc.exists()) {
-    const currentSequence = sequenceDoc.data().sequence as number
+    const data = sequenceDoc.data()
+    const currentSequence = typeof data.sequence === "number" ? data.sequence : 0
     await updateDoc(sequenceRef, { sequence: currentSequence + 1 })
     return currentSequence + 1
   } else {
@@ -68,10 +71,20 @@ export const createCustomer = async (
   // Generate password
   const password = generateRandomPassword()
 
-  // Create Firebase Auth user
+  // Create Firebase Auth user using a secondary app to avoid logging out the current user
   let userCredential
+  let secondaryApp: FirebaseApp | undefined
+
   try {
-    userCredential = await createUserWithEmailAndPassword(firebaseAuth, formData.email, password)
+    const appName = "secondaryApp"
+    const existingApp = getApps().find((app) => app.name === appName)
+    secondaryApp = existingApp || initializeApp(firebaseConfig, appName)
+    const secondaryAuth = getAuth(secondaryApp)
+
+    userCredential = await createUserWithEmailAndPassword(secondaryAuth, formData.email, password)
+    
+    // Sign out from secondary app to clean up session
+    await signOut(secondaryAuth)
   } catch (error: unknown) {
     const firebaseError = error as { code?: string; message?: string }
     if (firebaseError.code === "auth/email-already-in-use") {
@@ -82,6 +95,15 @@ export const createCustomer = async (
       throw new Error("The password is too weak. Please try again.")
     }
     throw new Error(firebaseError.message || "Failed to create user account. Please try again.")
+  } finally {
+    // Clean up secondary app
+    if (secondaryApp) {
+      try {
+        await deleteApp(secondaryApp)
+      } catch (e) {
+        console.error("Error deleting secondary app:", e)
+      }
+    }
   }
 
   const now = new Date().toISOString()
@@ -109,7 +131,7 @@ export const createCustomer = async (
     occupation: formData.occupation,
     cardType: formData.cardType,
     cardNumber,
-    signature: formData.signature,
+    signature: formData.signature || "",
     agreementAccepted: formData.agreementAccepted,
     privileges,
     cardStatus: "active",
@@ -152,6 +174,38 @@ export const createCustomer = async (
     title: "Welcome to Asian Buddha Hotel!",
     message: `Your ${formData.cardType} privilege card has been activated. Card Number: ${cardNumber}`,
   })
+
+  // Send welcome email
+  try {
+    await fetch("/api/send-email", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        to: formData.email,
+        subject: "Welcome to Asian Buddha Hotel Privilege Program",
+        html: `
+          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+            <h2 style="color: #d97706;">Welcome to Asian Buddha Hotel!</h2>
+            <p>Dear ${formData.fullName},</p>
+            <p>Your privilege card has been successfully created. Here are your account details:</p>
+            <div style="background-color: #f3f4f6; padding: 15px; border-radius: 8px; margin: 20px 0;">
+              <p><strong>Card Number:</strong> ${cardNumber}</p>
+              <p><strong>Email:</strong> ${formData.email}</p>
+              <p><strong>Password:</strong> ${password}</p>
+            </div>
+            <p>Please login to your dashboard to view your card status and privileges.</p>
+            <p>You can change your password after your first login.</p>
+            <br/>
+            <p>Best regards,</p>
+            <p>Asian Buddha Hotel Team</p>
+          </div>
+        `,
+      }),
+    })
+  } catch (error) {
+    console.error("Failed to send welcome email:", error)
+    // Don't throw error here, as customer creation was successful
+  }
 
   return {
     customer: { ...customer, id: customerRef.id },
@@ -375,6 +429,23 @@ export const getNotifications = async (userId: string): Promise<Notification[]> 
   )
   const snapshot = await getDocs(notificationsQuery)
   return snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }) as Notification)
+}
+
+// Subscribe to notifications
+export const subscribeToNotifications = (
+  userId: string,
+  callback: (notifications: Notification[]) => void,
+): (() => void) => {
+  const notificationsQuery = query(
+    collection(firebaseDb, NOTIFICATIONS_COLLECTION),
+    where("userId", "==", userId),
+    orderBy("createdAt", "desc"),
+  )
+
+  return onSnapshot(notificationsQuery, (snapshot) => {
+    const notifications = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }) as Notification)
+    callback(notifications)
+  })
 }
 
 // Mark notification as read

@@ -1,21 +1,31 @@
 import { NextResponse } from "next/server"
-
-// This is a placeholder API route for sending emails
-// In production, integrate with SendGrid, AWS SES, Resend, or similar
+import nodemailer from "nodemailer"
 
 export async function POST(request: Request) {
   try {
-    const { to, subject, html, text } = await request.json()
+    const { to, subject, html } = await request.json()
 
-    // Log the email for development purposes
-    console.log("Email would be sent:", { to, subject })
+    // 1. Create a transporter using Gmail
+    const transporter = nodemailer.createTransport({
+      service: "gmail",
+      auth: {
+        user: process.env.EMAIL_USER,
+        pass: process.env.EMAIL_APP_PASSWORD,
+      },
+    })
 
-    // In production, implement actual email sending here:
-    // Example with SendGrid:
-    // await sgMail.send({ to, from: 'noreply@asianbuddhahotel.com', subject, html, text })
+    // 2. Define email options
+    const mailOptions = {
+      from: `"Asian Buddha Hotel" <${process.env.EMAIL_USER}>`,
+      to,
+      subject,
+      html,
+    }
 
-    // For now, return success to allow the app to function
-    return NextResponse.json({ success: true, message: "Email queued for delivery" })
+    // 3. Send email
+    await transporter.sendMail(mailOptions)
+
+    return NextResponse.json({ success: true, message: "Email sent successfully" })
   } catch (error) {
     console.error("Email API error:", error)
     return NextResponse.json({ success: false, error: "Failed to send email" }, { status: 500 })

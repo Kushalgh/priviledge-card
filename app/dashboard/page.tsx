@@ -19,14 +19,21 @@ interface DashboardStats {
 }
 
 export default function DashboardPage() {
-  const { appUser } = useAuth()
+  const { appUser, loading: authLoading } = useAuth()
   const [stats, setStats] = useState<DashboardStats | null>(null)
   const [customer, setCustomer] = useState<Customer | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
+    // Wait for auth to initialize
+    if (authLoading) return
+
     const fetchData = async () => {
-      if (!appUser) return
+      // If no user profile found (e.g. auth error or not logged in), stop loading
+      if (!appUser) {
+        setLoading(false)
+        return
+      }
 
       try {
         if (appUser.role === "customer") {
@@ -44,9 +51,9 @@ export default function DashboardPage() {
     }
 
     fetchData()
-  }, [appUser])
+  }, [appUser, authLoading])
 
-  if (loading) {
+  if (loading || authLoading) {
     return (
       <div className="flex items-center justify-center py-12">
         <Loader2 className="w-8 h-8 animate-spin text-primary" />
@@ -54,8 +61,17 @@ export default function DashboardPage() {
     )
   }
 
+  if (!appUser) {
+    return (
+      <div className="flex flex-col items-center justify-center py-12 text-center text-muted-foreground">
+        <p>Failed to load user profile.</p>
+        <p className="text-sm mt-2">Please try refreshing the page or checking your internet connection.</p>
+      </div>
+    )
+  }
+
   // Customer Dashboard
-  if (appUser?.role === "customer") {
+  if (appUser.role === "customer") {
     return <CustomerDashboard customer={customer} />
   }
 

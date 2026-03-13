@@ -48,6 +48,7 @@ export const AuthProvider = ({ children }: AuthProviderProps): JSX.Element => {
       if (firebaseUser) {
         // Fetch user data from Firestore
         try {
+          console.log("Fetching user data for UID:", firebaseUser.uid)
           const userDoc = await getDoc(doc(firebaseDb, "users", firebaseUser.uid))
           if (userDoc.exists()) {
             setAppUser(userDoc.data() as AppUser)

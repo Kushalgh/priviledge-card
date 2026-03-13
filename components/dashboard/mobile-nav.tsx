@@ -2,10 +2,11 @@
 
 import type React from "react"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useAuth } from "@/lib/auth-context"
+import { subscribeToNotifications } from "@/lib/firestore-service"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
@@ -80,6 +81,18 @@ export const MobileNav = (): JSX.Element => {
   const [open, setOpen] = useState(false)
   const pathname = usePathname()
   const { appUser, signOut } = useAuth()
+  const [unreadCount, setUnreadCount] = useState(0)
+
+  useEffect(() => {
+    if (!appUser || appUser.role !== "customer") return
+
+    const unsubscribe = subscribeToNotifications(appUser.uid, (notifications) => {
+      const count = notifications.filter((n) => !n.read).length
+      setUnreadCount(count)
+    })
+
+    return () => unsubscribe()
+  }, [appUser])
 
   const filteredNavItems = navItems.filter((item) => appUser && item.roles.includes(appUser.role))
 
@@ -138,7 +151,12 @@ export const MobileNav = (): JSX.Element => {
                       )}
                     >
                       <Icon className="w-5 h-5" />
-                      {item.label}
+                      <span className="flex-1">{item.label}</span>
+                      {item.label === "Notifications" && unreadCount > 0 && (
+                        <span className="bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center">
+                          {unreadCount > 99 ? "99+" : unreadCount}
+                        </span>
+                      )}
                     </Link>
                   )
                 })}

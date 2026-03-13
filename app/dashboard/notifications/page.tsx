@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { useAuth } from "@/lib/auth-context"
-import { getNotifications, markNotificationAsRead } from "@/lib/firestore-service"
+import { getNotifications, markNotificationAsRead, subscribeToNotifications } from "@/lib/firestore-service"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -23,20 +23,15 @@ export default function NotificationsPage() {
   }
 
   useEffect(() => {
-    const fetchNotifications = async () => {
-      if (!appUser) return
+    if (!appUser) return
 
-      try {
-        const data = await getNotifications(appUser.uid)
-        setNotifications(data)
-      } catch (error) {
-        console.error("Error fetching notifications:", error)
-      } finally {
-        setLoading(false)
-      }
-    }
+    setLoading(true)
+    const unsubscribe = subscribeToNotifications(appUser.uid, (data) => {
+      setNotifications(data)
+      setLoading(false)
+    })
 
-    fetchNotifications()
+    return () => unsubscribe()
   }, [appUser])
 
   const handleMarkAsRead = async (notificationId: string) => {

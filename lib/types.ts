@@ -109,7 +109,7 @@ export interface CustomerFormData {
   address: Address
   occupation: string
   cardType: CardType
-  signature: string
+  signature?: string
   agreementAccepted: boolean
 }
 

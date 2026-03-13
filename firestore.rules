@@ -1,0 +1,52 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // --- Helper Functions ---
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+
+    
+    function isAdmin() {
+      // Check for existence before getting to avoid errors
+      let userPath = /databases/$(database)/documents/users/$(request.auth.uid);
+      return isAuthenticated() && exists(userPath) 
+        ? get(userPath).data.role in ['admin', 'super-admin']
+        : false;
+    }
+    
+    // --- Collection Rules ---
+
+    match /users/{userId} {
+      // 1. Owner can read their own doc
+      allow read: if isAuthenticated() && request.auth.uid == userId;
+      // 2. Admins can read all users
+      allow read: if isAdmin();
+      // 3. Only admins can write
+      allow write: if isAdmin();
+    }
+
+    match /customers/{customerId} {
+      allow read: if isAuthenticated() && resource.data.uid == request.auth.uid;
+      allow read: if isAdmin();
+      allow write: if isAdmin();
+    }
+    
+    match /activityLogs/{logId} {
+      allow read, write: if isAdmin();
+    }
+    
+    match /notifications/{notificationId} {
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow update: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow create: if isAdmin();
+    }
+    
+    match /cardSequences/{type} {
+      allow read, write: if isAdmin();
+    }
+  }
+}

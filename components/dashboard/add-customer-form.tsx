@@ -31,7 +31,7 @@ export const AddCustomerForm = (): JSX.Element => {
     password: string
     cardNumber: string
   } | null>(null)
-  const { appUser } = useAuth()
+  const { appUser, user } = useAuth()
   const { toast } = useToast()
   const router = useRouter()
 
@@ -124,7 +124,7 @@ export const AddCustomerForm = (): JSX.Element => {
   }
 
   const onSubmit = async (data: CustomerFormValues) => {
-    if (!appUser) {
+    if (!appUser || !user) {
       toast({
         title: "Error",
         description: "You must be logged in to add a customer",
@@ -136,7 +136,11 @@ export const AddCustomerForm = (): JSX.Element => {
     setIsSubmitting(true)
 
     try {
-      const result = await createCustomer(data, appUser.uid, appUser.displayName)
+      const result = await createCustomer(
+        data,
+        user.uid,
+        appUser.displayName || user.displayName || "Admin",
+      )
 
       setCreatedCredentials({
         email: data.email,

@@ -24,7 +24,7 @@ const UsePrivilegeModal = ({ customer, open, onClose }: UsePrivilegeModalProps):
   const [selectedPrivilege, setSelectedPrivilege] = useState<PrivilegeItem | null>(null)
   const [quantity, setQuantity] = useState(1)
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const { appUser } = useAuth()
+  const { appUser, user } = useAuth()
   const { toast } = useToast()
 
   const availablePrivileges = customer.privileges.filter((p) => {
@@ -33,12 +33,17 @@ const UsePrivilegeModal = ({ customer, open, onClose }: UsePrivilegeModalProps):
   })
 
   const handleUsePrivilege = async () => {
-    if (!selectedPrivilege || !appUser) return
+    if (!selectedPrivilege || (!appUser && !user)) return
+    
+    const uid = user?.uid || appUser?.uid
+    const displayName = appUser?.displayName || user?.displayName || "Admin"
+
+    if (!uid) return
 
     setIsSubmitting(true)
 
     try {
-      await applyPrivilege(customer.id, selectedPrivilege.id, quantity, appUser.uid, appUser.displayName)
+      await applyPrivilege(customer.id, selectedPrivilege.id, quantity, uid, displayName)
 
       toast({
         title: "Privilege Used",

@@ -19,7 +19,7 @@ interface ConfirmActionModalProps {
 
 const ConfirmActionModal = ({ customer, action, open, onClose }: ConfirmActionModalProps): JSX.Element => {
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const { appUser } = useAuth()
+  const { appUser, user } = useAuth()
   const { toast } = useToast()
 
   const getActionDetails = () => {
@@ -54,25 +54,30 @@ const ConfirmActionModal = ({ customer, action, open, onClose }: ConfirmActionMo
   }
 
   const handleConfirm = async () => {
-    if (!action || !appUser) return
+    if (!action || (!appUser && !user)) return
+    
+    const uid = user?.uid || appUser?.uid
+    const displayName = appUser?.displayName || user?.displayName || "Admin"
+
+    if (!uid) return
 
     setIsSubmitting(true)
 
     try {
       if (action === "hold") {
-        await updateCardStatus(customer.id, "on-hold", appUser.uid, appUser.displayName)
+        await updateCardStatus(customer.id, "on-hold", uid, displayName)
         toast({
           title: "Card On Hold",
           description: `${customer.fullName}'s card has been placed on hold.`,
         })
       } else if (action === "activate") {
-        await updateCardStatus(customer.id, "active", appUser.uid, appUser.displayName)
+        await updateCardStatus(customer.id, "active", uid, displayName)
         toast({
           title: "Card Reactivated",
           description: `${customer.fullName}'s card has been reactivated.`,
         })
       } else if (action === "delete") {
-        await deleteCustomer(customer.id, appUser.uid, appUser.displayName)
+        await deleteCustomer(customer.id, uid, displayName)
         toast({
           title: "Customer Deleted",
           description: `${customer.fullName} has been permanently deleted.`,
